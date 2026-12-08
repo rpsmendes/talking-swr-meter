@@ -42,7 +42,7 @@ import sys
 import threading
 import time
 
-VERSION = "0.6.1"
+VERSION = "0.6.2"
 AUTHOR = "CT2IEP"
 AUTHOR_SPOKEN = "C T 2 I E P"
 IS_WINDOWS = sys.platform.startswith("win")
@@ -85,8 +85,9 @@ DEFAULTS = {
     # Tabelas leitura_bruta:SWR (valores do Hamlib, aproximados)
     "kenwood": {
         "calibracao": "0:1.0, 6:1.5, 12:2.0, 18:3.0, 30:10.0",
-        # TS-480: o medidor do RM usa uma escala menor (~0-15). Provisorio.
-        "calibracao_ts480": "0:1.0, 3:1.5, 6:2.0, 9:3.0, 15:10.0",
+        # TS-480: escala menor no RM. Medido num TS-480 real (1,1 / 1,6 / 3,0);
+        # acima de 3:1 e uma estimativa.
+        "calibracao_ts480": "0:1.0, 1:1.1, 4:1.6, 7:3.0, 15:10.0",
         "selecionar_medidor_swr": "sim",
     },
     "yaesu": {

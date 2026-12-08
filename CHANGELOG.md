@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+- TS-480 SWR calibration measured on a real radio (raw 1 = 1.1, 4 = 1.6, 7 = 3.0).
+- Window shows the raw meter value and the radio model; each TX reading is logged.
+
 ## 0.6.1
 - Kenwood TS-480: separate SWR calibration table (its RM meter uses a smaller scale than the TS-590), picked automatically from the radio ID. Provisional values.
 
