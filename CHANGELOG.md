@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.1
+- Kenwood TS-480: separate SWR calibration table (its RM meter uses a smaller scale than the TS-590), picked automatically from the radio ID. Provisional values.
+
 ## 0.6.0
 - Hold the space bar to transmit (FM, low power) and measure SWR; previous mode and power are restored on release. 15 s safety limit.
 - Enter now repeats the last SWR value.

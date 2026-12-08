@@ -42,7 +42,7 @@ import sys
 import threading
 import time
 
-VERSION = "0.6"
+VERSION = "0.6.1"
 AUTHOR = "CT2IEP"
 AUTHOR_SPOKEN = "C T 2 I E P"
 IS_WINDOWS = sys.platform.startswith("win")
@@ -85,6 +85,8 @@ DEFAULTS = {
     # Tabelas leitura_bruta:SWR (valores do Hamlib, aproximados)
     "kenwood": {
         "calibracao": "0:1.0, 6:1.5, 12:2.0, 18:3.0, 30:10.0",
+        # TS-480: o medidor do RM usa uma escala menor (~0-15). Provisorio.
+        "calibracao_ts480": "0:1.0, 3:1.5, 6:2.0, 9:3.0, 15:10.0",
         "selecionar_medidor_swr": "sim",
     },
     "yaesu": {
@@ -450,7 +452,9 @@ class AsciiCatRig(SerialRig):
         return found
 
     def on_open(self):
-        self._query("ID;", "ID")  # confirma que ha radio a responder
+        # confirma que ha radio a responder e guarda o modelo (ex.: ID020)
+        self.radio_id = self._query("ID;", "ID")[0][2:]
+        log.info("Radio respondeu ID%s", self.radio_id)
 
 
 class KenwoodRig(AsciiCatRig):
@@ -462,12 +466,22 @@ class KenwoodRig(AsciiCatRig):
         super().__init__(cfg)
         k = cfg["kenwood"]
         self.select_meter = as_bool(k["selecionar_medidor_swr"])
-        self.cal = Calibration(k["calibracao"])
+        self.cal_default = Calibration(k["calibracao"])
+        self.cal_ts480 = Calibration(k["calibracao_ts480"])
+        self.cal = self.cal_default
         self._meter_selected = False
 
     def on_open(self):
         super().on_open()
         self._meter_selected = False
+        # cada modelo tem uma escala diferente no comando RM
+        if self.radio_id == "020":
+            self.name = "Kenwood TS-480"
+            self.cal = self.cal_ts480
+        else:
+            self.name = "Kenwood"
+            self.cal = self.cal_default
+        log.info("Calibracao em uso: %s", self.cal.pts)
 
     def get_ptt(self):
         tok = self._query("IF;", "IF")[0]
@@ -811,7 +825,7 @@ PTT_HELD = threading.Event()  # barra de espaco premida
 STOP = threading.Event()      # janela fechada: terminar
 GUI_MODE = False
 STATUS = {"modo": "A iniciar", "radio": "", "porta": "", "baud": "",
-          "ligado": False, "tx": False, "swr": None, "voz": ""}
+          "ligado": False, "tx": False, "swr": None, "voz": "", "bruto": None}
 
 
 def space_still_down():
@@ -1493,7 +1507,7 @@ def run_gui(args):
     fields = {}
     for row, (key, name) in enumerate([("radio", "Rádio"), ("porta", "Porta"),
                                        ("baud", "Velocidade"), ("modo", "Estado"),
-                                       ("voz", "Voz")]):
+                                       ("voz", "Voz"), ("bruto", "Medidor (bruto)")]):
         tk.Label(grid, text=name + ":", font=small, bg=BG, fg="#9e9e9e",
                  anchor="w").grid(row=row, column=0, sticky="w", padx=(0, 10))
         v = tk.Label(grid, text="", font=small, bg=BG, fg=FG, anchor="w")
@@ -1571,7 +1585,8 @@ def run_gui(args):
         led.itemconfig(dot, fill=color)
         lbl_state.config(text=state)
         for k, w in fields.items():
-            w.config(text=str(st.get(k) or "—"))
+            v = st.get(k)
+            w.config(text="—" if v is None or v == "" else str(v))
         swr = st["swr"]
         lbl_swr.config(text="SWR  " + (fmt_swr(swr) if swr is not None else "—"),
                        fg=("#ef5350" if swr is not None and swr >= 2.0 else FG))
@@ -1632,7 +1647,7 @@ def run_session(cfg):
     skip_end_msg = False  # nao tapar o aviso de limite de tempo com o "Fim."
     r = cfg["radio"]
     backend = r["backend"].strip().lower()
-    STATUS.update(modo="A ligar", ligado=False, tx=False, swr=None,
+    STATUS.update(modo="A ligar", ligado=False, tx=False, swr=None, bruto=None,
                   radio=BACKEND_NAMES.get(backend, backend) +
                   (" (modelo %s)" % cfg["hamlib"]["modelo"] if backend == "hamlib" else ""),
                   porta=r["porta"].strip(), baud=r["baud"].strip(),
@@ -1714,6 +1729,9 @@ def run_session(cfg):
                         rig.open()
                         connected = True
                         STATUS.update(ligado=True, modo="Em receção")
+                        rid = getattr(rig, "radio_id", None)
+                        STATUS["radio"] = getattr(rig, "name", STATUS["radio"]) + \
+                            (" (ID%s)" % rid if rid else "")
                         log.info("Ligado: %s", rig.describe())
                         speaker.say("Pronto. %s. Coloque o rádio em transmissão com portadora."
                                     % rig.describe(), force=True)
@@ -1778,6 +1796,8 @@ def run_session(cfg):
                         samples = samples[-n_avg:]
                         last_swr = sorted(samples)[len(samples) // 2]  # mediana
                         STATUS["swr"] = last_swr
+                        STATUS["bruto"] = rig.last_raw
+                        log.info("Leitura: bruto=%s SWR=%.2f", rig.last_raw, swr)
                         if time.time() - last_announce >= announce_every:
                             last_announce = time.time()
                             speaker.say(swr_text(last_swr))
