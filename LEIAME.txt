@@ -1,0 +1,81 @@
+SWR FALADO  (versão 0.6)  -  by CT2IEP
+======================================
+
+Instalação (não precisa de Python nem de mais nada)
+---------------------------------------------------
+1. Descompacte o SWR_Falado.zip para uma pasta sua, por exemplo
+   Documentos\SWR_Falado (não use "Programas"/"Program Files": o
+   programa grava aí o config.ini).
+2. Corra uma vez o criar_atalho.bat: cria um atalho no ambiente de
+   trabalho com a tecla Control Alt S.
+3. Se o Windows mostrar "O Windows protegeu o computador", escolha
+   "Mais informações" e depois "Executar mesmo assim" (só da 1.ª vez).
+4. Voz em português de Portugal: Definições > Hora e idioma > Voz >
+   Gerir vozes > Adicionar vozes > Português (Portugal). Instala a voz
+   "Microsoft Helia", que o programa escolhe sozinho.
+
+Primeira utilização: configuração por voz
+-----------------------------------------
+Ligue o rádio e o cabo USB e abra o programa (Control Alt S).
+O programa fala um menu; responda com as teclas numéricas:
+  1  procurar o rádio automaticamente  (recomendado)
+  2  configurar manualmente (tipo de rádio, porta, velocidade)
+  3  velocidade da voz (teclas mais e menos, Enter guarda)
+  4  testar a ligação
+  Escape  sair do menu e começar a medir
+Quando encontra o rádio diz, por exemplo, "Encontrei Kenwood TS-590S
+na COM 4". Prima Enter para guardar.
+Para voltar a este menu mais tarde: tecla C.
+
+Utilização
+----------
+Abre uma pequena janela com a configuração do rádio e um círculo:
+verde = ligado ao rádio, vermelho = sem ligação, amarelo = a configurar.
+O título da janela também diz o estado (lido pelo NVDA/JAWS).
+As teclas funcionam com a janela em primeiro plano.
+1. O programa diz "Pronto" quando encontra o rádio.
+2. Mantenha a BARRA DE ESPAÇO premida: o programa põe o rádio em FM,
+   baixa a potência (10 W por omissão) e transmite uma portadora.
+   Diz "A medir", toca um tom contínuo e diz o SWR a cada 2,5 segundos.
+   Quanto mais grave o tom, melhor o SWR. Agudo = SWR alto.
+3. Ao largar o espaço volta a RX, repõe o modo e a potência e diz "Fim"
+   e o último valor. Por segurança, o TX acaba sozinho ao fim de 15 s.
+   Também pode pôr o rádio em TX à mão (TUNE, CW, FM): o programa mede.
+
+Teclas:  Espaço (premido) = TX e medir    Enter = repetir valor
+         T = tom on/off   V = voz on/off  C = configuração
+         H = ajuda        Esc = sair
+Atenção: se usar amplificador linear, confirme "potencia_w" na secção
+[tx] do config.ini antes de usar a barra de espaço.
+
+A porta COM só pode estar aberta por um programa de cada vez: feche o
+logger/WSJT-X antes de usar o SWR Falado.
+
+Rádios suportados
+-----------------
+  kenwood : TS-590S/SG, TS-480, TS-2000, TS-890, TS-990
+  yaesu   : FTDX101D/MP, FTDX10, FT-710, FT-991A (new CAT)
+  icom    : IC-7300, IC-7610, IC-705, IC-9700 (CI-V)
+  hamlib  : qualquer rádio do Hamlib que leia SWR (requer o Hamlib)
+
+Para quem faz o build / dá apoio
+--------------------------------
+Build (num PC Windows com Python 3.9+): corra build_exe.bat.
+Resultado: dist\SWR_Falado.zip, com SWR_Falado.exe (já inclui Python,
+pyserial e pywin32), config.ini, LEIAME.txt e criar_atalho.bat.
+
+Modo de teste / calibração (mostra números no ecrã; corre o script,
+porque o .exe não tem consola):
+    python swr_falado.py --teste
+  PTT=TX  bruto=52  SWR=1.50
+- Em TX com pouca potência (5-10 W, sem amplificador), compare o SWR
+  com o do display do rádio ou com um medidor externo.
+- Para calibrar use cargas conhecidas (50 ohm = 1,0; 100 ohm = 2,0;
+  150 ohm = 3,0) e ajuste a linha "calibracao" da secção do rádio no
+  config.ini (pares bruto:SWR).
+Abrir só a configuração por voz:  SWR_Falado.exe --configurar
+Problemas: veja swr_falado.log, na pasta do programa.
+
+Hamlib: instale o Hamlib para Windows (github.com/Hamlib/Hamlib/releases),
+indique o caminho do rigctld.exe e o número do modelo (rigctl -l).
+Confirme que o driver lê SWR:  rigctl -m MODELO -r COM3 -s 9600 l SWR  (em TX)

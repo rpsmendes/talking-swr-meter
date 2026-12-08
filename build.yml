@@ -1,0 +1,48 @@
+name: Build Windows exe
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pyserial pywin32 pyinstaller
+
+      - name: Build exe
+        run: >
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name SWR_Falado
+          --hidden-import win32com.client --hidden-import pythoncom --hidden-import pywintypes
+          --hidden-import serial.tools.list_ports
+          --version-file version_info.txt
+          swr_falado.py
+
+      - name: Package zip
+        run: python empacotar.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SWR_Falado
+          path: |
+            dist/SWR_Falado/SWR_Falado.exe
+            dist/SWR_Falado.zip
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/SWR_Falado/SWR_Falado.exe
+            dist/SWR_Falado.zip
