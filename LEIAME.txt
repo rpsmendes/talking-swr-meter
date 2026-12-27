@@ -1,4 +1,4 @@
-SWR FALADO  (versão 0.6)  -  by CT2IEP
+SWR FALADO  (versão 0.7)  -  by CT2IEP
 ======================================
 
 Instalação (não precisa de Python nem de mais nada)
@@ -41,8 +41,16 @@ As teclas funcionam com a janela em primeiro plano.
 3. Ao largar o espaço volta a RX, repõe o modo e a potência e diz "Fim"
    e o último valor. Por segurança, o TX acaba sozinho ao fim de 15 s.
    Também pode pôr o rádio em TX à mão (TUNE, CW, FM): o programa mede.
+4. Em SSB (LSB/USB) o programa não mede o SWR, porque o sinal varia com a
+   voz. Os modos de dados continuam a ser medidos. Se fizer FT8 em USB num
+   rádio sem modo DATA (ex.: TS-480), ponha medir_em_ssb = sim no
+   config.ini, secção [medicao].
+5. Tecla A: diz o ALC (o máximo dos últimos 3 segundos em TX, ou o da
+   última transmissão). Se a voz sair pelas colunas durante o TX, o
+   microfone pode apanhá-la.
 
 Teclas:  Espaço (premido) = TX e medir    Enter = repetir valor
+         A = dizer o ALC
          T = tom on/off   V = voz on/off  C = configuração
          H = ajuda        Esc = sair
 Atenção: se usar amplificador linear, confirme "potencia_w" na secção

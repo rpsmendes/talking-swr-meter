@@ -4,7 +4,7 @@ SWR Falado (talking-swr-meter) - medidor de SWR com anuncio por voz e tom,
 para operadores invisuais.  by CT2IEP
 
 Funciona em Windows. Liga ao radio por CAT (porta COM) e, enquanto o radio
-estiver em TX (portadora fixa), anuncia o SWR por voz (SAPI do Windows) e
+estiver em TX (portadora fixa; em SSB nao mede), anuncia o SWR por voz (SAPI do Windows) e
 emite um tom cujo pitch sobe com o SWR.
 
 Backends (config.ini, [radio] backend =):
@@ -16,6 +16,7 @@ Backends (config.ini, [radio] backend =):
 Teclas (na janela do programa):
   Espaco (premido): TX com portadora (FM, potencia baixa) e mede o SWR
   Enter          : repetir o ultimo valor de SWR
+  A              : dizer o ALC (maximo recente)
   T              : ligar / desligar o tom
   V              : ligar / desligar a voz
   H              : ajuda falada
@@ -42,7 +43,7 @@ import sys
 import threading
 import time
 
-VERSION = "0.6.2"
+VERSION = "0.7.0"
 AUTHOR = "CT2IEP"
 AUTHOR_SPOKEN = "C T 2 I E P"
 IS_WINDOWS = sys.platform.startswith("win")
@@ -136,6 +137,7 @@ DEFAULTS = {
         "anunciar_inicio_tx": "sim",
         "anunciar_fim_tx": "sim",
         "repetir_erro_s": "15",
+        "medir_em_ssb": "nao",
     },
 }
 
@@ -505,6 +507,40 @@ class KenwoodRig(AsciiCatRig):
         self._meter_selected = False
         return None
 
+    def is_ssb(self):
+        """True em LSB/USB de voz (os modos de dados nao contam)."""
+        rid = getattr(self, "radio_id", None)
+        if rid in ("022", "024"):  # TS-990 / TS-890: OM0 (os dados tem codigos proprios)
+            return self._query("OM0;", "OM0")[0][3:] in ("1", "2")
+        if self.get_mode() not in ("1", "2"):
+            return False
+        if rid in ("021", "023"):  # TS-590S/SG: USB/LSB com DATA ligado
+            return self._query("DA;", "DA")[0][2:] != "1"
+        return True
+
+    def get_alc(self):
+        """ALC em % da escala do medidor, ou None."""
+        def find():
+            for t in self._query("RM;", "RM", collect_more=True):
+                if len(t) >= 7 and t[2] == "3":
+                    return int(t[3:7])
+            return None
+        raw = find()
+        if raw is None:  # o radio so devolve o medidor selecionado
+            self._send("RM3;")
+            time.sleep(0.05)
+            try:
+                raw = find()
+            finally:
+                self._meter_selected = False
+                if self.select_meter:
+                    self._send("RM1;")
+                    self._meter_selected = True
+        if raw is None:
+            return None
+        full = 20 if getattr(self, "radio_id", None) == "020" else 30
+        return min(100, int(round(100.0 * raw / full)))
+
     # --- TX pela barra de espaco ---
     MODES = {"FM": "4", "AM": "5", "CW": "3"}
 
@@ -549,6 +585,15 @@ class YaesuRig(AsciiCatRig):
             return None
         self.last_raw = int(digits)
         return self.cal(self.last_raw)
+
+    def is_ssb(self):
+        return self.get_mode() in ("1", "2")  # LSB, USB (DATA tem codigos proprios)
+
+    def get_alc(self):
+        digits = self._query("RM4;", "RM4")[0][3:6]
+        if len(digits) != 3 or not digits.isdigit():
+            return None
+        return int(round(100.0 * int(digits) / 255))
 
     # --- TX pela barra de espaco (MD0x: 4=FM, 5=AM, 3=CW-U) ---
     MODES = {"FM": "4", "AM": "5", "CW": "3"}
@@ -633,6 +678,24 @@ class IcomRig(SerialRig):
 
     def _cmd(self, cmd, sub):
         return self._civ(bytes([cmd, sub]), bytes([cmd, sub]))
+
+    def is_ssb(self):
+        if self.get_mode()[0] not in (0x00, 0x01):  # LSB, USB
+            return False
+        try:
+            data = self._cmd(0x1A, 0x06)  # modo DATA
+        except CommError:
+            return True  # radio sem modo DATA
+        return not (data and data[0])
+
+    def get_alc(self):
+        data = self._cmd(0x15, 0x13)
+        if len(data) < 2:
+            return None
+        h = "%02X%02X" % (data[0], data[1])
+        if not h.isdigit():
+            return None
+        return min(100, int(round(100.0 * int(h) / 120)))  # 120 = fim da zona ALC
 
     # --- TX pela barra de espaco ---
     MODES = {"FM": (0x05, 0x01), "AM": (0x02, 0x01), "CW": (0x03, 0x01)}
@@ -782,6 +845,16 @@ class HamlibRig:
 
     def set_tx(self, on):
         self._cmd("T 1" if on else "T 0")
+
+    def is_ssb(self):
+        return self.get_mode()[0] in ("USB", "LSB")  # dados: PKTUSB, PKTLSB
+
+    def get_alc(self):
+        """Valor do Hamlib tal como vem (a escala depende do radio)."""
+        try:
+            return float(self._cmd("l ALC"))
+        except ValueError:
+            return None
 
     def get_swr(self):
         try:
@@ -1439,7 +1512,7 @@ def fmt_swr(swr):
 
 
 HELP = ("Ajuda. Mantenha a barra de espaço premida para transmitir e medir o SWR. "
-        "Enter repete o último valor. T liga ou desliga o tom. "
+        "Enter repete o último valor. A diz o A L C. T liga ou desliga o tom. "
         "V liga ou desliga a voz. C abre a configuração. Escape sai do programa.")
 
 
@@ -1524,7 +1597,7 @@ def run_gui(args):
               command=lambda: KEYQ.put("c")).pack(side="left", expand=True, fill="x", padx=(0, 6))
     tk.Button(btns, text="Sair (Esc)", font=small, takefocus=0,
               command=lambda: close()).pack(side="left", expand=True, fill="x")
-    tk.Label(root, text="Espaço (premido) TX · Enter repete · T tom · V voz · H ajuda",
+    tk.Label(root, text="Espaço (premido) TX · Enter repete · A ALC · T tom · V voz · H ajuda",
              font=("Segoe UI", 9), bg=BG, fg="#9e9e9e").pack(pady=(10, 0))
     tk.Label(root, text="SWR Falado %s · by %s" % (VERSION, AUTHOR), font=("Segoe UI", 9),
              bg=BG, fg="#757575").pack(pady=(4, 0))
@@ -1639,6 +1712,7 @@ def run_session(cfg):
     say_end = as_bool(m["anunciar_fim_tx"])
     err_every = float(m["repetir_erro_s"])
     prefix = cfg["audio"]["prefixo"].strip()
+    measure_ssb = as_bool(m["medir_em_ssb"])
 
     speaker = Speaker(cfg)
     tone = Tone(cfg)
@@ -1668,6 +1742,20 @@ def run_session(cfg):
             txt = "Atenção, " + txt
         return txt
 
+    def rig_in_ssb():
+        if measure_ssb:
+            return False
+        try:
+            return rig.is_ssb()
+        except CommError as e:
+            log.warning("Nao consegui ler o modo: %s", e)
+            return False
+
+    def alc_text(value):
+        if isinstance(rig, HamlibRig):
+            return "A L C " + ("%.2f" % value).replace(".", ",")
+        return "A L C %d por cento" % value
+
     log.info("SWR Falado %s by %s", VERSION, AUTHOR)
     speaker.say("Medidor de SWR falado, por %s. A ligar ao rádio." % AUTHOR_SPOKEN, force=True)
     speaker.wait()
@@ -1685,6 +1773,10 @@ def run_session(cfg):
     samples = []
     last_swr = None
     last_announce = 0.0
+    skip_swr = False      # TX em SSB: nao medir SWR
+    alc_recent = []       # (instante, valor) dos ultimos segundos de TX
+    alc_peak = None       # maximo da ultima transmissao
+    alc_errors = 0        # ao fim de 3 falhas seguidas deixa de ler o ALC
 
     try:
         while True:
@@ -1709,6 +1801,14 @@ def run_session(cfg):
                         speaker.say(swr_text(last_swr), force=True)
                     else:
                         speaker.say("Ainda sem medição.", force=True)
+                elif k == "a":
+                    value = max((v for _, v in alc_recent), default=None) if in_tx else alc_peak
+                    if value is not None:
+                        speaker.say(alc_text(value), force=True)
+                    elif alc_errors >= 3:
+                        speaker.say("Este rádio não dá leitura de A L C.", force=True)
+                    else:
+                        speaker.say("Ainda sem leitura de A L C.", force=True)
                 elif k == "t":
                     tone.enabled = not tone.enabled
                     speaker.say("Tom ligado." if tone.enabled else "Tom desligado.", force=True)
@@ -1787,10 +1887,30 @@ def run_session(cfg):
                     tx_start = t0
                     samples = []
                     last_announce = 0.0
-                    if say_start:
+                    alc_recent = []
+                    alc_peak = None
+                    skip_swr = rig_in_ssb()
+                    if say_start and not skip_swr:
                         speaker.say("A medir.")
 
-                if ptt and t0 - tx_start >= settle:
+                if ptt and skip_swr:
+                    STATUS["modo"] = "Em transmissão (SSB, sem SWR)"
+
+                if ptt and alc_errors < 3:
+                    try:
+                        alc = rig.get_alc()
+                        alc_errors = 0
+                    except CommError as e:
+                        alc = None
+                        alc_errors += 1
+                        log.warning("Sem leitura de ALC: %s", e)
+                    if alc is not None:
+                        now = time.time()
+                        alc_recent = [(ts, v) for ts, v in alc_recent if now - ts <= 3.0]
+                        alc_recent.append((now, alc))
+                        alc_peak = alc if alc_peak is None else max(alc_peak, alc)
+
+                if ptt and not skip_swr and t0 - tx_start >= settle:
                     swr = rig.get_swr()
                     if swr is not None:
                         samples.append(swr)
@@ -1809,7 +1929,7 @@ def run_session(cfg):
                     in_tx = False
                     if skip_end_msg:
                         skip_end_msg = False
-                    elif say_end:
+                    elif say_end and not skip_swr:
                         if last_swr is not None and samples:
                             speaker.say("Fim. " + swr_text(last_swr))
                         else:

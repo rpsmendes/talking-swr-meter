@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+- No SWR reading (voice or tone) while transmitting in SSB, which made the speech stutter. Data modes are still measured; `medir_em_ssb = sim` restores the old behaviour.
+- New key A: speaks the ALC level (peak of the last 3 s in TX, or of the last transmission).
+
 ## 0.6.2
 - TS-480 SWR calibration measured on a real radio (raw 1 = 1.1, 4 = 1.6, 7 = 3.0).
 - Window shows the raw meter value and the radio model; each TX reading is logged.

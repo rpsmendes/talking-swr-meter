@@ -14,6 +14,8 @@ Hold the space bar: the radio transmits a low-power carrier and the PC speaks th
 - **Hold space to measure:** while the space bar is held, the program switches the radio to FM, lowers the power (10 W by default) and keys TX. On release it returns to RX and restores the previous mode and power. A 15 s safety limit stops TX even if the key stays pressed.
 - **Spoken SWR** ("S W R 1,3") every 2.5 s through Windows text-to-speech (SAPI / OneCore voices), plus a continuous tone. A low tone means a good SWR and a high tone a bad one. Above 3:1 the reading starts with "Atenção" (warning).
 - **Manual TX also works:** if the operator keys the radio by hand (TUNE, CW, FM), the program measures and announces too.
+- **Silent in SSB:** voice peaks give no usable SWR, so nothing is measured in LSB/USB. Data modes are still measured (`medir_em_ssb` in `config.ini` overrides this).
+- **ALC on demand:** press A to hear the ALC peak of the last 3 seconds while transmitting, or of the last transmission.
 - **Voice-guided setup:** a spoken menu on first run, driven by number keys, auto-detects the radio on all COM ports. No need to edit the `.ini` file.
 - **Small status window:** green or red dot for connected or disconnected, radio, port and big SWR text, for a sighted helper. The window title also carries the status, so NVDA and JAWS read it.
 - **Single `.exe`:** no Python install needed on the user's PC.
@@ -35,6 +37,7 @@ Hamlib is **only** needed for the `hamlib` backend.
 |--------------------|------------------------------------------|
 | Space (hold)       | TX with carrier and measure SWR          |
 | Enter              | Repeat the last SWR value                |
+| A                  | Speak the ALC level (recent peak)        |
 | T                  | Tone on/off                              |
 | V                  | Voice on/off                             |
 | C                  | Voice-guided setup                       |
